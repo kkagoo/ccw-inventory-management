@@ -304,6 +304,78 @@ def get_monthly_trends():
     result.sort(key=lambda x: x['month'])
     return result
 
+class Task(BaseModel):
+    id: int
+    title: str
+    priority: str
+    dueDate: str
+    status: str
+
+class CreateTaskRequest(BaseModel):
+    title: str
+    priority: str
+    dueDate: str
+    status: Optional[str] = "pending"
+
+# In-memory task store
+_tasks: list = []
+_task_id_counter: int = 100
+
+@app.get("/api/tasks", response_model=List[Task])
+def get_tasks():
+    return _tasks
+
+@app.post("/api/tasks", response_model=Task, status_code=201)
+def create_task(task: CreateTaskRequest):
+    global _task_id_counter
+    new_task = {
+        "id": _task_id_counter,
+        "title": task.title,
+        "priority": task.priority,
+        "dueDate": task.dueDate,
+        "status": task.status or "pending"
+    }
+    _task_id_counter += 1
+    _tasks.append(new_task)
+    return new_task
+
+@app.delete("/api/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    global _tasks
+    _tasks = [t for t in _tasks if t["id"] != task_id]
+
+@app.patch("/api/tasks/{task_id}", response_model=Task)
+def update_task(task_id: int, updates: dict):
+    task = next((t for t in _tasks if t["id"] == task_id), None)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    task.update(updates)
+    return task
+
+@app.post("/api/purchase-orders", response_model=PurchaseOrder, status_code=201)
+def create_purchase_order(po: CreatePurchaseOrderRequest):
+    from datetime import date
+    new_po = {
+        "id": f"PO-{len(purchase_orders) + 1:04d}",
+        "backlog_item_id": po.backlog_item_id,
+        "supplier_name": po.supplier_name,
+        "quantity": po.quantity,
+        "unit_cost": po.unit_cost,
+        "expected_delivery_date": po.expected_delivery_date,
+        "status": "pending",
+        "created_date": date.today().isoformat(),
+        "notes": po.notes
+    }
+    purchase_orders.append(new_po)
+    return new_po
+
+@app.get("/api/purchase-orders/{backlog_item_id}", response_model=PurchaseOrder)
+def get_purchase_order(backlog_item_id: str):
+    po = next((p for p in purchase_orders if p["backlog_item_id"] == backlog_item_id), None)
+    if not po:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    return po
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8001)
